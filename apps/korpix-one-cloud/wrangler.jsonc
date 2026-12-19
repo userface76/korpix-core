@@ -1,5 +1,5 @@
 {
-  "name": "korpix-one",
+  "name": "korpix-core",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "assets": {
