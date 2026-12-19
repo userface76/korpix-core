@@ -1,0 +1,4 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {evaluate,digest,signal} from "../src/policy.js";
+test("demo outcomes",()=>{for(const [s,c] of [["normal","GREEN"],["review","YELLOW"],["risk","RED"],["unknown","GRAY"],["toString","GRAY"]])assert.equal(evaluate(s)[0],c)});
+test("fail closed",()=>{const r={sample:"normal",digest:"a",expires_at:100};assert.equal(signal(r,"a",99),"GREEN");assert.equal(signal(r,"b",99),"GRAY");assert.equal(signal(r,"a",100),"GRAY");assert.equal(signal(null,"a"),"GRAY")});
+test("digest",async()=>assert.equal(await digest("abc"),"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
