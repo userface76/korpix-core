@@ -1,0 +1,13 @@
+{
+  "name": "korpix-one-cloud",
+  "version": "2.1.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
