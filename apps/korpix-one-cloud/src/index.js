@@ -1,3 +1,4 @@
+import {scan} from "./scan.js";
 import {evaluate,digest,signal} from "./policy.js";
 const samples={normal:"DEMO: 문화 공연 안내",review:"DEMO: 광고주 확인 필요",risk:"DEMO: 사칭 위험 사례"};
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -6,7 +7,15 @@ export default {async fetch(request,env){
  if(url.pathname==="/api/health"){
   let database="unbound";
   if(env.DB){try{await env.DB.prepare("SELECT id FROM demo_records LIMIT 1").first();database="ready"}catch{database="error"}}
-  return json({version:"2.1.2",mode:"DEMO",database});
+  return json({version:"2.1.3",mode:"DEMO",database});
+ }
+ if(url.pathname==="/api/v1/scan"&&request.method==="POST"){
+  try{
+   const reader=request.body?.getReader(); if(!reader)return json({error:"missing body"},400);
+   let size=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>40000){await reader.cancel();return json({error:"body too large"},413)}chunks.push(value)}
+   const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}
+   return json(await scan(JSON.parse(new TextDecoder().decode(bytes))));
+  }catch{return json({error:"invalid scan input",signal:"GRAY"},400)}
  }
  if(url.pathname.startsWith("/api/demo/")&&request.method==="GET"){
   if(!env.DB)return json({signal:"GRAY",error:"database unavailable"},503);
