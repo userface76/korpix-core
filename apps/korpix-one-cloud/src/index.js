@@ -1,13 +1,15 @@
+import {intel} from "./intel.js";
 import {scan} from "./scan.js";
 import {evaluate,digest,signal} from "./policy.js";
 const samples={normal:"DEMO: 문화 공연 안내",review:"DEMO: 광고주 확인 필요",risk:"DEMO: 사칭 위험 사례"};
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 export default {async fetch(request,env){
  const url=new URL(request.url);
+ if(url.pathname.startsWith("/api/v1/intel/"))return intel(request,env);
  if(url.pathname==="/api/health"){
   let database="unbound";
   if(env.DB){try{await env.DB.prepare("SELECT id FROM demo_records LIMIT 1").first();database="ready"}catch{database="error"}}
-  return json({version:"2.1.3",mode:"DEMO",database});
+  return json({version:"2.1.4",mode:"DEMO",database});
  }
  if(url.pathname==="/api/v1/scan"&&request.method==="POST"){
   try{
