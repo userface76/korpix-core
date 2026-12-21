@@ -9,7 +9,7 @@ export default {async fetch(request,env){
  if(url.pathname==="/api/health"){
   let database="unbound";
   if(env.DB){try{await env.DB.prepare("SELECT id FROM demo_records LIMIT 1").first();database="ready"}catch{database="error"}}
-  return json({version:"2.1.4",mode:"DEMO",database});
+  return json({version:"2.1.5",mode:"DEMO",database});
  }
  if(url.pathname==="/api/v1/scan"&&request.method==="POST"){
   try{
