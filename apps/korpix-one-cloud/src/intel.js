@@ -1,10 +1,12 @@
+import {importCSV} from "./importer.js";
 import {collect} from "./collector.js";
 export async function intel(request,env){
  const path=new URL(request.url).pathname;
  const json=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
  if(["/api/v1/intel/collect","/api/v1/intel/evidence"].includes(path))return collect(request,env,path);
+ if(path==="/api/v1/intel/import/csv")return importCSV(request,env);
  if(request.method!=="GET")return json({error:"method not allowed"},405);
- if(path==="/api/v1/intel/info")return json({name:"KORPIX Trust Intelligence",acronym:"KTI",motto:"Evidence Before Trust",target_ads:1000,mode:"manual_collection"});
+ if(path==="/api/v1/intel/info")return json({name:"KORPIX Trust Intelligence",acronym:"KTI",motto:"Evidence Before Trust",target_ads:1000,mode:"manual_and_csv_collection"});
  if(!env.DB)return json({error:"database unavailable"},503);
  try{
  if(path==="/api/v1/intel/stats"){
