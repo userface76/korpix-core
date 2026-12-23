@@ -34,11 +34,28 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import csv, io, json, os, urllib.request, time
-          def request(url, token, data=None, headers=None):
+          import csv, io, json, os, urllib.request, urllib.error, time
+          def request(url, token, data=None, headers=None, stage='BigQuery'):
               h = {'Authorization': 'Bearer '+token, **(headers or {})}
-              with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h), timeout=60) as r:
-                  return json.load(r)
+              print(stage + ': request started', flush=True)
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h), timeout=60) as r:
+                      result = json.load(r)
+                      print(stage + ': HTTP ' + str(r.status), flush=True)
+                      return result
+              except urllib.error.HTTPError as e:
+                  raw = e.read(8192)
+                  reasons = []
+                  try:
+                      obj = json.loads(raw)
+                      err = obj.get('error', {})
+                      if isinstance(err, dict):
+                          reasons = [x.get('reason') for x in err.get('errors', []) if isinstance(x, dict)]
+                  except (ValueError, TypeError, AttributeError): pass
+                  allowed = {'accessDenied','billingNotEnabled','quotaExceeded','rateLimitExceeded','invalidQuery','resourcesExceeded','jobRateLimitExceeded','billingTierLimitExceeded','backendError','notFound'}
+                  print(stage + ': HTTP ' + str(e.code) + '; reasons=' + str([x for x in reasons if isinstance(x,str) and x in allowed]), flush=True)
+                  raise SystemExit(1) from None
+          print('Google OIDC: access token received', flush=True)
           token = os.environ['GOOGLE_TOKEN']
           base = 'https://bigquery.googleapis.com/bigquery/v2/projects/korpix'
           fields = ['advertiser_id','creative_id','creative_page_url','ad_format_type','advertiser_disclosed_name','advertiser_location','advertiser_verification_status']
@@ -59,6 +76,7 @@ jobs:
           if not result.get('jobComplete') or result.get('errors') or result.get('pageToken'): raise SystemExit('Incomplete query')
           rows = [[c.get('v') for c in row['f']] for row in result.get('rows',[])]
           if not rows or len(rows)>100: raise SystemExit('Unexpected row count')
+          print('BigQuery rows received:', len(rows), flush=True)
           out=io.StringIO(newline='')
           writer=csv.writer(out); writer.writerow(fields); writer.writerows(rows)
           store=os.environ['STORE']=='true'
@@ -66,6 +84,6 @@ jobs:
           if not os.environ['KTI_TOKEN']: raise SystemExit('Missing KTI_ADMIN_TOKEN secret')
           headers={'Content-Type':'text/csv','X-KTI-Preview':'0' if store else '1'}
           if store: headers['X-KTI-Permission']='confirmed'
-          response=request('https://korpix-core.userface76.workers.dev/api/v1/intel/import/csv',os.environ['KTI_TOKEN'],out.getvalue().encode(),headers)
+          response=request('https://korpix-core.userface76.workers.dev/api/v1/intel/import/csv',os.environ['KTI_TOKEN'],out.getvalue().encode(),headers,stage='KTI CSV API')
           print(json.dumps({k:response[k] for k in ('total','valid','file_duplicates','inserted','duplicates','preview','signal','fingerprint_scope') if k in response}))
           PY
