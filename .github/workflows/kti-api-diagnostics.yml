@@ -1,0 +1,70 @@
+name: KTI API Diagnostics
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read-only API probes
+        env:
+          KTI_TOKEN: ${{ secrets.KTI_ADMIN_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.error, json, os
+          base = 'https://korpix-core.userface76.workers.dev'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          csv = ('advertiser_id,creative_id,creative_page_url,ad_format_type,advertiser_disclosed_name,advertiser_location,advertiser_verification_status\n'
+                 'AR1,CR1,https://adstransparency.google.com/advertiser/AR1/creative/CR1,text,DIAGNOSTIC ONLY,,UNVERIFIED\n').encode()
+          def probe(label, path, expected, data=None, token=None):
+              headers = {'Accept':'application/json'}
+              if data is not None:
+                  headers.update({'Content-Type':'text/csv','X-KTI-Preview':'1'})
+              if token:
+                  headers['Authorization'] = 'Bearer ' + token
+              req = urllib.request.Request(base+path, data=data, headers=headers)
+              try:
+                  response = opener.open(req, timeout=20)
+              except urllib.error.HTTPError as e:
+                  response = e
+              except urllib.error.URLError:
+                  print(label + ': network failure')
+                  return False
+              with response as r:
+                  status = r.code
+                  raw = r.read(16384)
+                  print(label + ': HTTP ' + str(status))
+                  for key in ('Content-Type','Server','CF-Ray','cf-mitigated'):
+                      value = r.headers.get(key,'')
+                      if value:
+                          print(key + ': ' + ''.join(c for c in value[:160] if c.isprintable()))
+                  try:
+                      obj = json.loads(raw)
+                      if not isinstance(obj, dict): obj = {}
+                  except ValueError:
+                      obj = {}
+                  known = ('administrator authorization required','database unavailable','Data reuse permission must be confirmed')
+                  if obj.get('error') in known: print('Application error:', obj['error'])
+                  if b'error code: 1010' in raw.lower() or b'error 1010' in raw.lower(): print('Cloudflare error marker: 1010')
+                  if b'error code: 1020' in raw.lower() or b'error 1020' in raw.lower(): print('Cloudflare error marker: 1020')
+                  if data is not None and expected == 200:
+                      ok = status == 200 and obj.get('preview') is True and obj.get('valid') == 1
+                      print('Preview validated:', ok)
+                      return ok
+                  return status == expected
+          results = [probe('Public health','/api/health',200),
+                     probe('Public KTI info','/api/v1/intel/info',200),
+                     probe('Unauthenticated CSV','/api/v1/intel/import/csv',401,csv)]
+          token = os.environ.get('KTI_TOKEN','')
+          if len(token) < 32:
+              print('KTI secret missing or too short')
+              raise SystemExit(1)
+          results.append(probe('Authenticated CSV preview','/api/v1/intel/import/csv',200,csv,token))
+          if not all(results): raise SystemExit(1)
+          PY
