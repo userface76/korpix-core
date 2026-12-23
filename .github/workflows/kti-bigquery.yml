@@ -1,0 +1,71 @@
+name: KTI BigQuery collector
+on:
+  workflow_dispatch:
+    inputs:
+      store:
+        description: 'Store metadata only after reuse permission is confirmed'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: kti-bigquery
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: google-github-actions/auth@v3
+        id: auth
+        with:
+          workload_identity_provider: projects/69905683884/locations/global/workloadIdentityPools/korpix-github-pool/providers/github-actions
+          service_account: kti-collector@korpix.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: Query and import metadata
+        env:
+          GOOGLE_TOKEN: ${{ steps.auth.outputs.access_token }}
+          KTI_TOKEN: ${{ secrets.KTI_ADMIN_TOKEN }}
+          STORE: ${{ inputs.store }}
+          REUSE_ALLOWED: ${{ vars.KTI_GOOGLE_REUSE_ALLOWED }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import csv, io, json, os, urllib.request, time
+          def request(url, token, data=None, headers=None):
+              h = {'Authorization': 'Bearer '+token, **(headers or {})}
+              with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h), timeout=60) as r:
+                  return json.load(r)
+          token = os.environ['GOOGLE_TOKEN']
+          base = 'https://bigquery.googleapis.com/bigquery/v2/projects/korpix'
+          fields = ['advertiser_id','creative_id','creative_page_url','ad_format_type','advertiser_disclosed_name','advertiser_location','advertiser_verification_status']
+          sql = 'SELECT '+','.join(fields)+' FROM `bigquery-public-data.google_ads_transparency_center.creative_stats` WHERE LOWER(ad_format_type) IN ("text","image","video") ORDER BY advertiser_id,creative_id LIMIT 100'
+          cap = 40 * 1024**3
+          config = {'query':sql,'useLegacySql':False,'maximumBytesBilled':str(cap)}
+          dry = request(base+'/jobs',token,json.dumps({'configuration':{'dryRun':True,'query':config}}).encode(),{'Content-Type':'application/json'})
+          estimate = int(dry['statistics']['totalBytesProcessed'])
+          print('Estimated bytes:',estimate)
+          if estimate > cap: raise SystemExit('Query exceeds byte cap')
+          result = request(base+'/queries',token,json.dumps({**config,'timeoutMs':10000,'maxResults':100}).encode(),{'Content-Type':'application/json'})
+          from urllib.parse import urlencode, quote
+          ref = result['jobReference']
+          for _ in range(30):
+              if result.get('jobComplete'): break
+              time.sleep(2)
+              result = request(base+'/queries/'+quote(ref['jobId'],safe='')+'?'+urlencode({'location':ref.get('location','US'),'maxResults':100}),token)
+          if not result.get('jobComplete') or result.get('errors') or result.get('pageToken'): raise SystemExit('Incomplete query')
+          rows = [[c.get('v') for c in row['f']] for row in result.get('rows',[])]
+          if not rows or len(rows)>100: raise SystemExit('Unexpected row count')
+          out=io.StringIO(newline='')
+          writer=csv.writer(out); writer.writerow(fields); writer.writerows(rows)
+          store=os.environ['STORE']=='true'
+          if store and os.environ['REUSE_ALLOWED']!='true': raise SystemExit('Reuse permission not confirmed')
+          if not os.environ['KTI_TOKEN']: raise SystemExit('Missing KTI_ADMIN_TOKEN secret')
+          headers={'Content-Type':'text/csv','X-KTI-Preview':'0' if store else '1'}
+          if store: headers['X-KTI-Permission']='confirmed'
+          response=request('https://korpix-core.userface76.workers.dev/api/v1/intel/import/csv',os.environ['KTI_TOKEN'],out.getvalue().encode(),headers)
+          print(json.dumps({k:response[k] for k in ('total','valid','file_duplicates','inserted','duplicates','preview','signal','fingerprint_scope') if k in response}))
+          PY
