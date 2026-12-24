@@ -1,3 +1,4 @@
+import {bridgeAdmin} from "./kti-bridge.js";
 import {fraudAdmin} from "./fraud-admin.js";
 import {ocr} from "./ocr.js";
 import {authorized} from "./collector.js";
@@ -38,6 +39,8 @@ export async function admin(request,env){
  return json({status:b.status,public_signal_changed:false});
  }
  }
+ const bridge=p.match(/^\/api\/v1\/admin\/integration\/([^/]+)$/);
+ if(bridge&&uuid.test(bridge[1]))return await bridgeAdmin(request,env,bridge[1]);
  const fraud=p.match(/^\/api\/v1\/admin\/fraud\/([^/]+)$/);
  if(fraud&&uuid.test(fraud[1]))return await fraudAdmin(request,env,fraud[1]);
  const analysis=p.match(/^\/api\/v1\/admin\/ocr\/([^/]+)$/);
