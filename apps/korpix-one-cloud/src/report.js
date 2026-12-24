@@ -1,3 +1,4 @@
+import {uploadToken} from "./evidence.js";
 import {digest} from "./policy.js";
 const json=(v,s=200)=>Response.json(v,{status:s,headers:{"Cache-Control":"no-store"}});
 const categories=new Set(["reward","withdrawal","payment","subscription","misleading","privacy","other"]);
@@ -35,6 +36,6 @@ export async function report(request,env){
  const id=crypto.randomUUID();
  const result=await env.DB.prepare("INSERT INTO ktc_reports(id,fingerprint,target_url,description,category) VALUES(?,?,?,?,?) ON CONFLICT(fingerprint) DO NOTHING").bind(id,fingerprint,u.href,description,b.category).run();
  if(!result.meta.changes)return json({accepted:true,duplicate:true,status:"pending"},200);
- return json({accepted:true,id,status:"pending",public_signal_changed:false},201);
+ return json({accepted:true,id,status:"pending",public_signal_changed:false,upload_token:env.EVIDENCE?await uploadToken(env.KTI_ADMIN_TOKEN,id,Date.now()+900000):null},201);
  }catch{return json({error:"report storage unavailable"},503)}
 }
