@@ -18,7 +18,7 @@ function fixture({status="reviewed",source=true,advertisement=true,exists=true}=
  throw Error("Unexpected read: "+sql);
  },
  async all(){assert.match(sql,/FROM kti_integration_links/);return {results:row?[row]:[]}},
- async run(){assert.match(sql,/^INSERT INTO kti_integration_links/);assert.match(sql,/ON CONFLICT/);if(row)return {meta:{changes:0}};writes++;row={id:args[0],report_id:args[4],fraud_result_id:args[1],ad_id:args[2],policy_version:args[3],verification_status:"pending"};return {meta:{changes:1}}}
+ async run(){if(sql.startsWith("INSERT INTO kti_integration_withdrawals")){assert.match(sql,/verification_status=\x27pending\x27/);if(!row||row.id!==args[1]||row.report_id!==args[2]||row.verification_status!=="pending")return {meta:{changes:0}};row.verification_status="revoked";writes++;return {meta:{changes:1}}}assert.match(sql,/^INSERT INTO kti_integration_links/);assert.match(sql,/ON CONFLICT/);if(row)return {meta:{changes:0}};writes++;row={id:args[0],report_id:args[4],fraud_result_id:args[1],ad_id:args[2],policy_version:args[3],verification_status:"pending"};return {meta:{changes:1}}}
  }}}}};
  return {DB,KTI_ADMIN_TOKEN:token,writes:()=>writes};
 }
@@ -31,3 +31,6 @@ test("unauthorized route blocked",async()=>{const env=fixture();assert.equal((aw
 test("client cannot supply verified status",async()=>{const env=fixture();assert.equal((await bridgeAdmin(req("POST",{...payload,verification_status:"verified"}),env,report)).status,400);assert.equal(env.writes(),0)});
 test("oversized body blocked",async()=>{const env=fixture();assert.equal((await bridgeAdmin(req("POST",{...payload,ad_id:"x".repeat(5000)}),env,report)).status,400);assert.equal(env.writes(),0)});
 test("unsupported method blocked",async()=>{assert.equal((await bridgeAdmin(req("DELETE"),fixture(),report)).status,405)});
+
+test("withdrawal is terminal and duplicate registration preserves revoked state",async()=>{const env=fixture();const {link}=await (await admin(req(),env)).json();const body={link_id:link.id,reason:"incorrect test association"};const r=await admin(req("PATCH",body),env);assert.equal(r.status,200);assert.deepEqual(await r.json(),{status:"revoked",public_signal_changed:false});assert.equal((await admin(req("PATCH",body),env)).status,409);const again=await (await admin(req(),env)).json();assert.equal(again.duplicate,true);assert.equal(again.link.verification_status,"revoked");assert.equal(env.writes(),2)});
+test("withdrawal rejects invalid reason, foreign origin, unauthorized and unknown link",async()=>{const env=fixture();const {link}=await (await admin(req(),env)).json();const body={link_id:link.id,reason:"incorrect association"};assert.equal((await admin(req("PATCH",{...body,reason:"x"}),env)).status,400);assert.equal((await admin(req("PATCH",body,"https://other.example"),env)).status,403);assert.equal((await admin(req("PATCH",body,"https://example.com","wrong"),env)).status,401);assert.equal((await admin(req("PATCH",{...body,link_id:fraud}),env)).status,409);assert.equal(env.writes(),1)});
