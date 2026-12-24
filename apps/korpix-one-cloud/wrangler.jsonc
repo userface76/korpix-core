@@ -12,5 +12,11 @@
       "database_name": "korpix-one-db",
       "database_id": "b3dd6c65-d7a1-4ce0-95ad-a578217af191"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "EVIDENCE",
+      "bucket_name": "korpix-evidence"
+    }
   ]
 }
