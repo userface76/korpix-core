@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>KORPIX ADMIN INTELLIGENCE</title><style>body{background:#101b2c;color:#e6edf7;font:16px system-ui;margin:0}main{max-width:960px;margin:auto;padding:24px}section,article{background:#17283e;border:1px solid #38506a;border-radius:12px;padding:18px;margin:12px 0}input,select,textarea,button{font:inherit;padding:10px;margin:6px;max-width:90%;border-radius:6px}button{background:#65e4d4;color:#10243a;cursor:pointer}pre,p{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%;max-height:500px}a{color:#65e4d4}</style><main><a href="/">KORPIX ONE</a><h1>ADMIN INTELLIGENCE v0.1</h1><p>관리자 전용 · 검증 결과는 공개 위험 신호를 변경하지 않습니다.</p><section><label>관리자 토큰 <input id="token" type="password" autocomplete="off"></label><button id="login">조회 시작</button><button id="logout">잠금</button><label>상태 <select id="filter"><option value="pending">검증 대기</option><option value="reviewed">검토 완료</option><option value="rejected">반려</option></select></label><button id="load">새로고침</button><p id="status" role="status"></p></section><section id="list"></section><button id="next" hidden>다음 50건</button><section id="detail"></section></main><script src="/ocr-runtime/tesseract.min.js"></script><script src="/admin/ocr.js"></script><script>
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>KORPIX ADMIN INTELLIGENCE</title><style>body{background:#101b2c;color:#e6edf7;font:16px system-ui;margin:0}main{max-width:960px;margin:auto;padding:24px}section,article{background:#17283e;border:1px solid #38506a;border-radius:12px;padding:18px;margin:12px 0}input,select,textarea,button{font:inherit;padding:10px;margin:6px;max-width:90%;border-radius:6px}button{background:#65e4d4;color:#10243a;cursor:pointer}pre,p{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%;max-height:500px}a{color:#65e4d4}.fraud-panel{border:1px solid #38506a;border-radius:10px;padding:14px;margin-top:14px}.fraud-score{font-size:2rem;font-weight:bold}.fraud-panel meter{width:100%;height:20px}.fraud-panel li{overflow-wrap:anywhere;margin:8px 0}</style><main><a href="/">KORPIX ONE</a><h1>ADMIN INTELLIGENCE v0.1</h1><p>관리자 전용 · 검증 결과는 공개 위험 신호를 변경하지 않습니다.</p><section><label>관리자 토큰 <input id="token" type="password" autocomplete="off"></label><button id="login">조회 시작</button><button id="logout">잠금</button><label>상태 <select id="filter"><option value="pending">검증 대기</option><option value="reviewed">검토 완료</option><option value="rejected">반려</option></select></label><button id="load">새로고침</button><p id="status" role="status"></p></section><section id="list"></section><button id="next" hidden>다음 50건</button><section id="detail"></section></main><script src="/ocr-runtime/tesseract.min.js"></script><script src="/admin/ocr.js"></script><script>
 const el=id=>document.getElementById(id);let token="",epoch=0,offset=0,next=null,urls=[];
 function clear(){urls.forEach(URL.revokeObjectURL);urls=[];el("detail").replaceChildren()}
 function lock(){epoch++;token="";el("token").value="";clear();el("list").replaceChildren();el("next").hidden=true;el("status").textContent="잠금 상태"}
@@ -21,6 +21,37 @@ async function detail(id){clear();const j=await (await api("reports/"+id)).json(
  const saved=await (await api("ocr/"+e.id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...result,sha256:e.sha256})})).json();
  if(!saved.result)throw Error("OCR 저장 확인 실패");show(saved.result);
  });
+ const panel=node("section","",box);panel.className="fraud-panel";
+ node("h3","FRAUD INTELLIGENCE v0.1",panel);
+ node("p","문자 기반 위험 징후 · 사기 확정 아님 · 공개 신호 변경 없음",panel);
+ const resultBox=node("div","",panel);resultBox.setAttribute("aria-live","polite");
+ const labels={"KTI-R001":"현금 보상 유인","KTI-R002":"결제수단 연결","KTI-R003":"소액 후 고액 청구","KTI-R004":"정기결제 문구","KTI-R005":"출금 제한","KTI-R006":"출금 목적 추가 결제"};
+ const priorities={high:"우선 검토",normal:"주의 검토",low:"낮은 검토 우선순위",insufficient_evidence:"위험 근거 부족"};
+ async function fraudRun(method){
+ const active=epoch;const alive=()=>active===epoch&&!!token&&box.isConnected;
+ resultBox.textContent="OCR 저장 결과 확인 중";
+ try{
+ const o=await (await api("ocr/"+e.id)).json();if(!alive())return;
+ if(!o.result){resultBox.textContent="먼저 AI 문자 분석 및 저장을 실행하세요.";return}
+ resultBox.textContent="위험 분석 결과 확인 중";
+ const j=await (await api("fraud/"+encodeURIComponent(o.result.id),{method})).json();if(!alive())return;
+ resultBox.replaceChildren();
+ if(!j.result){node("p","저장된 위험 분석 결과가 없습니다.",resultBox);return}
+ const r=j.result;
+ const score=node("div",r.score+" / 100",resultBox);score.className="fraud-score";
+ const meter=node("meter","",resultBox);meter.min=0;meter.max=100;meter.value=r.score;meter.setAttribute("aria-label","내부 위험 점수");
+ node("p",(priorities[r.review_priority]||r.review_priority)+" · 규칙 "+r.rule_version,resultBox);
+ const list=node("ul","",resultBox);
+ for(const m of r.matches||[])node("li",m.code+" · "+(labels[m.code]||m.code)+" +"+m.weight+"점 · 탐지 문구: "+m.evidence.join(" / "),list);
+ if(!r.matches?.length)node("p","탐지 문구 없음 · 안전 인증을 의미하지 않습니다.",resultBox);
+ node("p","D1 저장 결과 · "+r.created_at+" · 미검증 자료",resultBox);
+ }catch(err){if(alive())resultBox.textContent="위험 분석 실패: "+err.message}
+ }
+ const controls=node("div","",panel);
+ const analyze=btn("AI 위험 분석 및 저장",controls,()=>fraudRun("POST"));
+ const lookup=btn("저장된 위험 분석 조회",controls,()=>fraudRun("GET"));
+ // Prevent overlapping requests from the two controls.
+ for(const [button,method] of [[analyze,"POST"],[lookup,"GET"]])button.onclick=async()=>{analyze.disabled=lookup.disabled=true;try{await fraudRun(method)}finally{analyze.disabled=lookup.disabled=false}};
  }if(j.report.status==="pending"){const reason=node("textarea","",a);reason.placeholder="검토 사유 (5자 이상)";reason.maxLength=1000;for(const [s,t] of [["reviewed","검토 완료"],["rejected","반려"]])btn(t,a,async()=>{if(reason.value.trim().length<5)throw Error("검토 사유 입력 필요");if(!confirm(t+" 처리하시겠습니까?"))return;await api("reports/"+id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:s,reason:reason.value})});await load();el("status").textContent="검토 기록 저장 완료 · 공개 신호 변경 없음"})}}
 function run(fn){return async()=>{try{await fn()}catch(e){el("status").textContent=e.message}}}
 el("login").onclick=run(async()=>{const t=el("token").value;lock();token=t;offset=0;await load()});el("logout").onclick=lock;el("load").onclick=run(async()=>{offset=0;await load()});el("filter").onchange=el("load").onclick;el("next").onclick=run(async()=>{offset=next;await load()});window.addEventListener("pagehide",lock);
