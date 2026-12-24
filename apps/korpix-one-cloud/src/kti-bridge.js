@@ -11,8 +11,8 @@ async function read(request){
 export async function bridgeAdmin(request,env,reportId){
  const method=request.method;
  if(!uuid.test(reportId))return json({error:"invalid report ID"},400);
- if(!["GET","POST"].includes(method))return json({error:"method not allowed"},405);
- if(method==="POST"&&request.headers.get("Origin")!==new URL(request.url).origin)return json({error:"same origin required"},403);
+ if(!["GET","POST","PATCH"].includes(method))return json({error:"method not allowed"},405);
+ if(method!=="GET"&&request.headers.get("Origin")!==new URL(request.url).origin)return json({error:"same origin required"},403);
  const db=env.DB;
  const report=await db.prepare("SELECT id,status FROM ktc_reports WHERE id=?").bind(reportId).first();
  if(!report)return json({error:"report not found"},404);
@@ -21,6 +21,12 @@ export async function bridgeAdmin(request,env,reportId){
  return json({links:results,limit:100,public_signal_changed:false});
  }
  let b;try{b=await read(request)}catch{return json({error:"invalid or oversized JSON"},400)}
+ if(method==="PATCH"){
+ if(!b||typeof b.link_id!=="string"||!uuid.test(b.link_id)||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>1000||Object.keys(b).some(k=>!["link_id","reason"].includes(k)))return json({error:"invalid withdrawal"},400);
+ const result=await db.prepare("INSERT INTO kti_integration_withdrawals(link_id,reason) SELECT id,? FROM kti_integration_links WHERE id=? AND report_id=? AND verification_status='pending' ON CONFLICT(link_id) DO NOTHING").bind(b.reason.trim(),b.link_id,reportId).run();
+ if(!result.meta.changes)return json({error:"pending candidate not found"},409);
+ return json({status:"revoked",public_signal_changed:false});
+ }
  if(!b||typeof b.fraud_result_id!=="string"||!uuid.test(b.fraud_result_id)||typeof b.ad_id!=="string"||!b.ad_id.trim()||b.ad_id.length>128||Object.keys(b).some(k=>!["fraud_result_id","ad_id"].includes(k)))return json({error:"invalid candidate link"},400);
  if(report.status==="rejected")return json({error:"rejected report"},409);
  const source=await db.prepare("SELECT f.id FROM ktc_fraud_results f JOIN ktc_ocr_results o ON o.id=f.ocr_result_id JOIN ktc_evidence e ON e.id=o.evidence_id WHERE f.id=? AND e.report_id=? AND o.source_sha256=e.sha256").bind(b.fraud_result_id,reportId).first();
