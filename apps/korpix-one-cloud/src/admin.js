@@ -1,3 +1,4 @@
+import {ocr} from "./ocr.js";
 import {authorized} from "./collector.js";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json=(v,s=200)=>Response.json(v,{status:s,headers});
@@ -36,6 +37,8 @@ export async function admin(request,env){
  return json({status:b.status,public_signal_changed:false});
  }
  }
+ const analysis=p.match(/^\/api\/v1\/admin\/ocr\/([^/]+)$/);
+ if(analysis&&uuid.test(analysis[1]))return await ocr(request,env,analysis[1]);
  const image=p.match(/^\/api\/v1\/admin\/evidence\/([^/]+)$/);
  if(image&&uuid.test(image[1])&&m==="GET"){
  if(!env.EVIDENCE)return json({error:"storage unavailable"},503);
