@@ -1,3 +1,4 @@
+import {fraudAdmin} from "./fraud-admin.js";
 import {ocr} from "./ocr.js";
 import {authorized} from "./collector.js";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
@@ -37,6 +38,8 @@ export async function admin(request,env){
  return json({status:b.status,public_signal_changed:false});
  }
  }
+ const fraud=p.match(/^\/api\/v1\/admin\/fraud\/([^/]+)$/);
+ if(fraud&&uuid.test(fraud[1]))return await fraudAdmin(request,env,fraud[1]);
  const analysis=p.match(/^\/api\/v1\/admin\/ocr\/([^/]+)$/);
  if(analysis&&uuid.test(analysis[1]))return await ocr(request,env,analysis[1]);
  const image=p.match(/^\/api\/v1\/admin\/evidence\/([^/]+)$/);
