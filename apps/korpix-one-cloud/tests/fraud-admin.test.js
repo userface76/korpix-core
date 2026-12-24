@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";import {fraudAdmin} from "../src/fraud-admin.js";
+const url="https://example.com/api/v1/admin/fraud/test";
+test("fraud cross origin rejected",async()=>assert.equal((await fraudAdmin(new Request(url,{method:"POST"}),{},"test")).status,403));
+test("fraud missing OCR rejected",async()=>{const DB={prepare:()=>({bind:()=>({first:async()=>null})})};assert.equal((await fraudAdmin(new Request(url),{DB},"test")).status,404)});
+test("fraud derives score from stored OCR and persists",async()=>{let row=null;const DB={prepare(sql){return {bind(...args){return {first:async()=>sql.includes("FROM ktc_ocr_results")?{id:"test",extracted_text:"현금 보상"}:row,run:async()=>{row={id:args[0],ocr_result_id:args[1],rule_version:args[2],score:args[3],review_priority:args[4],matches_json:args[5]}}}}}}};const response=await fraudAdmin(new Request(url,{method:"POST",headers:{Origin:"https://example.com"}}),{DB},"test");const data=await response.json();assert.equal(data.result.score,10);assert.equal(data.result.matches[0].code,"KTI-R001");assert.equal(data.public_signal_changed,false)});
