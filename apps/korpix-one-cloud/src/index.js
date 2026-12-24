@@ -1,3 +1,4 @@
+import {admin} from "./admin.js";
 import {evidence} from "./evidence.js";
 import {report} from "./report.js";
 import {intel} from "./intel.js";
@@ -7,6 +8,7 @@ const samples={normal:"DEMO: 문화 공연 안내",review:"DEMO: 광고주 확�
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 export default {async fetch(request,env){
  const url=new URL(request.url);
+ if(url.pathname.startsWith("/api/v1/admin/"))return admin(request,env);
  if(url.pathname==="/api/v1/evidence/upload")return evidence(request,env);
  if(url.pathname==="/api/v1/report")return report(request,env);
  if(url.pathname.startsWith("/api/v1/intel/"))return intel(request,env);
