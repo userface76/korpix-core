@@ -10,6 +10,12 @@ export async function admin(request,env){
  if(!env.DB)return json({error:"database unavailable"},503);
  const u=new URL(request.url),p=u.pathname,m=request.method;
  try{
+ if(p==="/api/v1/admin/ads"&&m==="GET"){
+ const q=(u.searchParams.get("q")||"").trim();
+ if(q.length<2||q.length>120)return json({error:"search requires 2 to 120 characters"},400);
+ const {results}=await env.DB.prepare("SELECT id,advertiser,title,destination_url,source_reference FROM kti_ads WHERE id=? OR instr(lower(coalesce(advertiser,'')),?)>0 OR instr(lower(coalesce(title,'')),?)>0 OR instr(lower(coalesce(destination_url,'')),?)>0 ORDER BY id LIMIT 51").bind(q,q.toLowerCase(),q.toLowerCase(),q.toLowerCase()).all();
+ return json({ads:results.slice(0,50),truncated:results.length>50});
+ }
  if(p==="/api/v1/admin/reports"&&m==="GET"){
  const status=u.searchParams.get("status")||"pending",offset=Number(u.searchParams.get("offset")||0);
  if(!["pending","reviewed","rejected"].includes(status)||!Number.isSafeInteger(offset)||offset<0||offset>100000)return json({error:"invalid filter"},400);
