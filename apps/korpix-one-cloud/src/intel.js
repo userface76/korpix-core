@@ -10,11 +10,11 @@ export async function intel(request,env){
  if(!env.DB)return json({error:"database unavailable"},503);
  try{
  if(path==="/api/v1/intel/stats"){
- const row=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM kti_ads) AS total_ads,(SELECT COUNT(*) FROM kti_sources) AS total_sources,(SELECT COUNT(*) FROM kti_evidence) AS total_evidence,(SELECT COUNT(*) FROM kti_threats) AS total_threats").first();
- return json({...row,target_ads:1000});
+ const row=await env.DB.prepare("SELECT (SELECT COUNT(*) FROM kti_ads a JOIN kti_sources s ON s.id=a.source_id WHERE s.source_type <> 'test') AS total_ads,(SELECT COUNT(*) FROM kti_sources WHERE source_type <> 'test') AS total_sources,(SELECT COUNT(*) FROM kti_evidence e JOIN kti_ads a ON a.id=e.ad_id JOIN kti_sources s ON s.id=a.source_id WHERE s.source_type <> 'test') AS total_evidence,(SELECT COUNT(*) FROM kti_threats t JOIN kti_sources s ON s.id=t.source_id WHERE s.source_type <> 'test') AS total_threats").first();
+ return json({...row,target_ads:1000,scope:'non_test_sources'});
  }
  if(path==="/api/v1/intel/sources"){
- const {results}=await env.DB.prepare("SELECT id,name,source_type,access_status,license_status,last_synced_at FROM kti_sources ORDER BY id LIMIT 100").all();
+ const {results}=await env.DB.prepare("SELECT id,name,source_type,access_status,license_status,last_synced_at FROM kti_sources WHERE source_type <> 'test' ORDER BY id LIMIT 100").all();
  return json({sources:results});
  }
  return json({error:"not found"},404);
