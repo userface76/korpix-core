@@ -10,6 +10,21 @@ export async function admin(request,env){
  if(!env.DB)return json({error:"database unavailable"},503);
  const u=new URL(request.url),p=u.pathname,m=request.method;
  try{
+ if(p==="/api/v1/admin/dashboard"&&m==="GET"){
+ const row=await env.DB.prepare(`SELECT
+ (SELECT COUNT(*) FROM kti_ads a JOIN kti_sources s ON s.id=a.source_id WHERE s.source_type<>'test') AS ads,
+ (SELECT COUNT(*) FROM kti_ads a JOIN kti_sources s ON s.id=a.source_id WHERE s.source_type='test') AS test_ads,
+ (SELECT COUNT(*) FROM kti_ads a JOIN kti_sources s ON s.id=a.source_id WHERE s.source_type<>'test' AND a.signal='GRAY') AS gray,
+ (SELECT COUNT(*) FROM kti_ads a JOIN kti_sources s ON s.id=a.source_id WHERE s.source_type<>'test' AND a.signal='GREEN') AS green,
+ (SELECT COUNT(*) FROM kti_ads a JOIN kti_sources s ON s.id=a.source_id WHERE s.source_type<>'test' AND a.signal='YELLOW') AS yellow,
+ (SELECT COUNT(*) FROM kti_ads a JOIN kti_sources s ON s.id=a.source_id WHERE s.source_type<>'test' AND a.signal='RED') AS red,
+ (SELECT COUNT(*) FROM ktc_reports) AS reports_all,
+ (SELECT COUNT(*) FROM ktc_reports WHERE status='pending') AS reports_pending_all,
+ (SELECT COUNT(*) FROM kti_integration_links WHERE verification_status='pending') AS links_pending_all,
+ (SELECT COUNT(*) FROM kti_integration_withdrawals) AS withdrawals_all,
+ (SELECT COUNT(*) FROM ktc_evidence) AS evidence_all`).first();
+ return json({counts:row,scope:{ads:"non_test_sources",other_counts:"includes_test_data"},as_of:new Date().toISOString()});
+ }
  if(p==="/api/v1/admin/ads"&&m==="GET"){
  const q=(u.searchParams.get("q")||"").trim();
  if(q.length<2||q.length>120)return json({error:"search requires 2 to 120 characters"},400);
