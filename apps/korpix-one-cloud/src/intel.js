@@ -1,3 +1,4 @@
+import {lookupAdIdentity} from "./ad-identity.js";
 import {importCSV} from "./importer.js";
 import {collect} from "./collector.js";
 export async function intel(request,env){
@@ -7,6 +8,10 @@ export async function intel(request,env){
  if(path==="/api/v1/intel/import/csv")return importCSV(request,env);
  if(request.method!=="GET")return json({error:"method not allowed"},405);
  if(path==="/api/v1/intel/info")return json({name:"KORPIX Trust Intelligence",acronym:"KTI",motto:"Evidence Before Trust",target_ads:1000,mode:"manual_and_csv_collection"});
+ if(path==="/api/v1/intel/identity"){
+ const result=await lookupAdIdentity(new URL(request.url).searchParams.get("url"),env.DB);
+ return json(result,result.match==="unavailable"?503:200);
+ }
  if(!env.DB)return json({error:"database unavailable"},503);
  try{
  if(path==="/api/v1/intel/stats"){
