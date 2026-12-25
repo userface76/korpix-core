@@ -1,3 +1,4 @@
+import {lookupAdIdentity} from "./ad-identity.js";
 import {admin} from "./admin.js";
 import {evidence} from "./evidence.js";
 import {report} from "./report.js";
@@ -22,7 +23,10 @@ export default {async fetch(request,env){
    const reader=request.body?.getReader(); if(!reader)return json({error:"missing body"},400);
    let size=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>40000){await reader.cancel();return json({error:"body too large"},413)}chunks.push(value)}
    const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}
-   return json(await scan(JSON.parse(new TextDecoder().decode(bytes))));
+   const body=JSON.parse(new TextDecoder().decode(bytes));
+   const result=await scan(body);
+   if(body.type==="url")result.ad_identity=await lookupAdIdentity(body.content.trim(),env.DB);
+   return json(result);
   }catch{return json({error:"invalid scan input",signal:"GRAY"},400)}
  }
  if(url.pathname.startsWith("/api/demo/")&&request.method==="GET"){
