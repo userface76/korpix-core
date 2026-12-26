@@ -23,7 +23,7 @@ jobs:
           csv = ('advertiser_id,creative_id,creative_page_url,ad_format_type,advertiser_disclosed_name,advertiser_location,advertiser_verification_status\n'
                  'AR1,CR1,https://adstransparency.google.com/advertiser/AR1/creative/CR1,text,DIAGNOSTIC ONLY,,UNVERIFIED\n').encode()
           def probe(label, path, expected, data=None, token=None):
-              headers = {'Accept':'application/json'}
+              headers = {'Accept':'application/json', 'User-Agent':'KORPIX-API-Diagnostics/1.0'}
               if data is not None:
                   headers.update({'Content-Type':'text/csv','X-KTI-Preview':'1'})
               if token:
