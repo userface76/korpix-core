@@ -1,3 +1,4 @@
+import {saveAssessment} from "./scan-storage.js";
 import {lookupAdIdentity} from "./ad-identity.js";
 import {admin} from "./admin.js";
 import {evidence} from "./evidence.js";
@@ -26,6 +27,7 @@ export default {async fetch(request,env){
    const body=JSON.parse(new TextDecoder().decode(bytes));
    const result=await scan(body);
    if(body.type==="url")result.ad_identity=await lookupAdIdentity(body.content.trim(),env.DB);
+   result.storage=await saveAssessment(env.DB,result,body.save_assessment);
    return json(result);
   }catch{return json({error:"invalid scan input",signal:"GRAY"},400)}
  }
