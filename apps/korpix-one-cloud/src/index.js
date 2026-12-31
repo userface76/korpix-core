@@ -25,9 +25,9 @@ export default {async fetch(request,env){
    let size=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>40000){await reader.cancel();return json({error:"body too large"},413)}chunks.push(value)}
    const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}
    const body=JSON.parse(new TextDecoder().decode(bytes));
-   const result=await scan(body);
+   const result=await scan(body,env.DB);
    if(body.type==="url")result.ad_identity=await lookupAdIdentity(body.content.trim(),env.DB);
-   result.storage=await saveAssessment(env.DB,result,body.save_assessment);
+   result.storage=result.trust_memory.status==="HIT"?(body.save_assessment===true?"saved":"not_requested"):await saveAssessment(env.DB,result,body.save_assessment);
    return json(result);
   }catch{return json({error:"invalid scan input",signal:"GRAY"},400)}
  }
