@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "KORPIX Trust Signal",
+  "version": "0.5.4",
+  "description": "Opt-in advisory advertising signals",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://korpix-core.userface76.workers.dev/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
