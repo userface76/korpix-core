@@ -1,0 +1,38 @@
+name: Trust Signal packages
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'apps/korpix-one-cloud/extension/**'
+      - 'apps/trust-signal-android/**'
+      - '.github/workflows/trust-signal-packages.yml'
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test apps/korpix-one-cloud/extension/tests/extension.test.cjs
+      - run: cd apps/korpix-one-cloud/extension && zip -r "$RUNNER_TEMP/korpix-extension.zip" manifest.json background.js content.js detect.js popup.html popup.js README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: korpix-extension
+          path: ${{ runner.temp }}/korpix-extension.zip
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle -p apps/trust-signal-android testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: korpix-android-debug
+          path: apps/trust-signal-android/app/build/outputs/apk/debug/*.apk
